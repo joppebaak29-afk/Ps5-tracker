@@ -1,68 +1,38 @@
-{
-  "https://www.playstation.com/nl-nl/ps5/certified-refurbished-ps5-slim/product/PSD001-PSDE00233_59-PS5GRADEDCLIZSLE/": {
-    "available": false,
-    "seen": [
-      "Aanmelden|aan",
-      "Accessoires|aan",
-      "Alle toestaan|aan",
-      "Alles afwijzen|aan",
-      "Apply|aan",
-      "Back Button|aan",
-      "Cancel|aan",
-      "Clear|aan",
-      "Cookiedetails|aan",
-      "Duurzaamheid|uit",
-      "Filter Button|aan",
-      "Games|aan",
-      "Hulpmiddelen|uit",
-      "Info|uit",
-      "Inhoud|aan",
-      "Mijn keuzes bevestigen|aan",
-      "Naar hoofdcontent gaan|aan",
-      "Nederland|aan",
-      "Nieuws|aan",
-      "Ondersteuning|aan",
-      "Ondersteuning|uit",
-      "PS Plus|aan",
-      "PS5|aan",
-      "Producten|uit",
-      "Productspecificaties|aan",
-      "Verbinding maken|uit",
-      "Winkel|aan",
-      "Zoeken|aan"
-    ]
-  },
-  "https://www.playstation.com/nl-nl/ps5/certified-refurbished/product/PSD001-PSDE01840_63-PS5GRADEDCEC7XZE/": {
-    "available": false,
-    "seen": [
-      "Aanmelden|aan",
-      "Accessoires|aan",
-      "Alle toestaan|aan",
-      "Alles afwijzen|aan",
-      "Apply|aan",
-      "Back Button|aan",
-      "Cancel|aan",
-      "Clear|aan",
-      "Cookiedetails|aan",
-      "Duurzaamheid|uit",
-      "Filter Button|aan",
-      "Games|aan",
-      "Hulpmiddelen|uit",
-      "Info|uit",
-      "Inhoud|aan",
-      "Mijn keuzes bevestigen|aan",
-      "Naar hoofdcontent gaan|aan",
-      "Nederland|aan",
-      "Nieuws|aan",
-      "Ondersteuning|aan",
-      "Ondersteuning|uit",
-      "PS Plus|aan",
-      "PS5|aan",
-      "Producten|uit",
-      "Productspecificaties|aan",
-      "Verbinding maken|uit",
-      "Winkel|aan",
-      "Zoeken|aan"
-    ]
-  }
-}
+name: PS5 check
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Stuur alleen een testmelding"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.event.inputs.test == 'true' && 'ps5-test' || 'ps5-check' }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright requests && playwright install --with-deps chromium
+      - name: Check
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TEST: ${{ inputs.test }}
+          LOOP_MINUTES: "20"
+        run: python check_ps5.py
+      - name: Sla status op
+        if: always()
+        run: |
+          git config user.name "ps5-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add state.json || true
+          git diff --cached --quiet || (git commit -m "status" && git pull --rebase && git push)
